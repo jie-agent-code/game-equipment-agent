@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>游戏装备智能评估系统</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body class="h-screen w-screen overflow-hidden flex flex-col">
+  <!-- Top Navigation -->
+  <nav class="h-14 flex items-center justify-between px-6 border-b border-gray-800" style="background: var(--bg-secondary);">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm" style="background: var(--accent-cyan); color: var(--bg-primary);">GE</div>
+      <h1 class="text-lg font-semibold tracking-wide" style="color: var(--text-primary);">游戏装备智能评估系统</h1>
+    </div>
+    <div class="flex items-center gap-4">
+      <div class="flex items-center gap-2 text-xs" style="color: var(--text-muted);">
+        <span class="w-2 h-2 rounded-full pulse-dot" style="background: var(--success);"></span>
+        <span id="model-status">模型在线</span>
+      </div>
+      <button id="btn-new-chat" class="px-3 py-1.5 rounded-lg text-xs font-medium btn-cyber" style="background: var(--bg-card); color: var(--accent-cyan); border: 1px solid rgba(0,212,170,0.3);">新对话</button>
+    </div>
+  </nav>
+
+  <!-- Main Layout -->
+  <div class="flex-1 flex overflow-hidden">
+    <!-- Sidebar -->
+    <aside class="w-64 flex-shrink-0 border-r border-gray-800 flex flex-col" style="background: var(--bg-secondary);">
+      <div class="p-4 text-xs font-medium uppercase tracking-wider" style="color: var(--text-muted);">历史会话</div>
+      <div id="history-list" class="flex-1 overflow-y-auto px-3 pb-4 space-y-2">
+        <!-- History items injected by JS -->
+      </div>
+    </aside>
+
+    <!-- Chat Area -->
+    <main class="flex-1 flex flex-col relative" style="background: var(--bg-primary);">
+      <!-- Messages -->
+      <div id="chat-messages" class="flex-1 overflow-y-auto p-6 space-y-5">
+        <!-- System Notice -->
+        <div class="animate-fade-in-up mb-4">
+          <div class="glass-card p-4 border-l-4" style="border-color: var(--accent-amber);">
+            <div class="flex items-center gap-2 mb-2">
+              <span class="text-lg">⚠️</span>
+              <span class="text-sm font-bold" style="color: var(--accent-amber);">系统声明</span>
+            </div>
+            <ul class="text-xs space-y-1.5" style="color: var(--text-secondary);">
+              <li>• <strong style="color: var(--text-primary);">历史会话不保存</strong>：关闭页面或重启服务后，左侧历史记录将清空，无法找回。</li>
+              <li>• <strong style="color: var(--text-primary);">纯工具 Agent</strong>：本系统仅为装备数据查询工具，<strong style="color: var(--text-primary);">不具备长期记忆</strong>，每次对话独立，无法记住你的偏好或之前的对局。</li>
+              <li>• <strong style="color: var(--text-primary);">数据依赖官方接口</strong>：装备价格与高分段出装来自 Riot / 腾讯等第三方接口，若官方接口变更或网络受限，数据可能滞后或回退到内置静态数据。</li>
+              <li>• <strong style="color: var(--text-primary);">AI 生成内容仅供参考</strong>：出装建议、性价比评估由大模型结合爬取数据生成，可能存在理解偏差，请结合实际对局判断。</li>
+            </ul>
+          </div>
+        </div>
+        <!-- Welcome Message -->
+        <div class="flex gap-3 animate-fade-in-up">
+          <div class="w-9 h-9 rounded-full flex-shrink-0 flex items-center justify-center text-xs font-bold avatar-analyst text-white">分</div>
+          <div class="msg-bubble-agent rounded-2xl rounded-tl-sm px-5 py-3 max-w-3xl text-sm leading-relaxed" style="color: var(--text-primary);">
+            直接告诉我你想查什么装备，我会<strong style="color: var(--accent-cyan);">自动搜索最新价格</strong>！<br>
+            支持 <strong style="color: var(--accent-cyan);">英雄联盟</strong> 和 <strong style="color: var(--accent-amber);">王者荣耀</strong>。<br>
+            例如："查一下无尽战刃的价格" 或 "后羿出装推荐"
+          </div>
+        </div>
+      </div>
+
+      <!-- Equipment Form Panel (toggleable) -->
+      <div id="equipment-panel" class="hidden absolute bottom-20 left-6 right-6 z-20">
+        <div class="glass-card equipment-form p-5 space-y-4 max-w-2xl mx-auto">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold" style="color: var(--accent-cyan);">补充信息</h3>
+            <button id="btn-close-form" class="text-lg leading-none" style="color: var(--text-muted);">&times;</button>
+          </div>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs mb-1" style="color: var(--text-muted);">游戏</label>
+              <select id="eq-game" class="w-full px-3 py-2 rounded-lg text-sm cyber-input border border-gray-700" style="background: var(--bg-primary); color: var(--text-primary);">
+                <option value="lol">英雄联盟</option>
+                <option value="hok">王者荣耀</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs mb-1" style="color: var(--text-muted);">装备名称</label>
+              <input id="eq-name" type="text" placeholder="如：无尽战刃" class="w-full px-3 py-2 rounded-lg text-sm cyber-input border border-gray-700" style="background: var(--bg-primary); color: var(--text-primary);">
+            </div>
+            <div>
+              <label class="block text-xs mb-1" style="color: var(--text-muted);">英雄名称（可选）</label>
+              <input id="eq-hero" type="text" placeholder="如：后羿" class="w-full px-3 py-2 rounded-lg text-sm cyber-input border border-gray-700" style="background: var(--bg-primary); color: var(--text-primary);">
+            </div>
+            <div>
+              <label class="block text-xs mb-1" style="color: var(--text-muted);">品质</label>
+              <select id="eq-quality" class="w-full px-3 py-2 rounded-lg text-sm cyber-input border border-gray-700" style="background: var(--bg-primary); color: var(--text-primary);">
+                <option>普通</option>
+                <option>稀有</option>
+                <option>史诗</option>
+                <option>传说</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs mb-1" style="color: var(--text-muted);">等级</label>
+              <input id="eq-level" type="number" value="1" min="1" class="w-full px-3 py-2 rounded-lg text-sm cyber-input border border-gray-700" style="background: var(--bg-primary); color: var(--text-primary);">
+            </div>
+            <div class="col-span-2">
+              <label class="block text-xs mb-1" style="color: var(--text-muted);">类别</label>
+              <input id="eq-category" type="text" placeholder="如：武器 / 防具 / 饰品" class="w-full px-3 py-2 rounded-lg text-sm cyber-input border border-gray-700" style="background: var(--bg-primary); color: var(--text-primary);">
+            </div>
+            <div class="col-span-2">
+              <label class="block text-xs mb-1" style="color: var(--text-muted);">属性词条（格式：名称:数值，每行一个）</label>
+              <textarea id="eq-attributes" rows="3" placeholder="攻击力:80&#10;暴击率:25%" class="w-full px-3 py-2 rounded-lg text-sm cyber-input border border-gray-700" style="background: var(--bg-primary); color: var(--text-primary);"></textarea>
+            </div>
+            <div class="col-span-2">
+              <label class="block text-xs mb-1" style="color: var(--text-muted);">额外描述</label>
+              <input id="eq-description" type="text" placeholder="其他补充信息..." class="w-full px-3 py-2 rounded-lg text-sm cyber-input border border-gray-700" style="background: var(--bg-primary); color: var(--text-primary);">
+            </div>
+          </div>
+          <div class="flex gap-3">
+            <button id="btn-submit-equipment" class="flex-1 py-2.5 rounded-lg text-sm font-semibold btn-cyber" style="background: var(--accent-cyan); color: var(--bg-primary);">提交装备信息</button>
+            <button id="btn-quick-build" class="flex-1 py-2.5 rounded-lg text-sm font-semibold btn-cyber" style="background: var(--accent-purple); color: var(--bg-primary);">出装分析</button>
+            <button id="btn-quick-compare" class="flex-1 py-2.5 rounded-lg text-sm font-semibold btn-cyber" style="background: var(--accent-amber); color: var(--bg-primary);">装备对比</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Input -->
+      <div class="p-4 border-t border-gray-800" style="background: var(--bg-secondary);">
+        <div class="max-w-4xl mx-auto flex items-end gap-3">
+          <button id="btn-toggle-form" class="flex-shrink-0 px-3 py-2.5 rounded-lg text-sm font-medium border border-gray-700 hover:border-gray-500 transition-colors" style="background: var(--bg-card); color: var(--text-secondary);">补充信息</button>
+          <div class="flex-1 relative">
+            <textarea id="chat-input" rows="1" placeholder="例如：查一下无尽战刃的价格 / 后羿出装推荐 / 对比破军和无尽战刃" class="w-full px-4 py-2.5 rounded-xl text-sm cyber-input border border-gray-700 resize-none" style="background: var(--bg-primary); color: var(--text-primary); max-height: 120px;"></textarea>
+          </div>
+          <button id="btn-send" class="flex-shrink-0 w-10 h-10 rounded-xl flex items-center justify-center btn-cyber" style="background: var(--accent-cyan);">
+            <svg class="w-5 h-5" style="color: var(--bg-primary);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
+          </button>
+        </div>
+        <div class="max-w-4xl mx-auto mt-2 flex gap-2 justify-center">
+          <button data-agent="analyst" class="agent-chip px-2.5 py-1 rounded-md text-xs border border-gray-700 transition-colors" style="background: var(--bg-card); color: var(--text-secondary);">装备分析师</button>
+          <button data-agent="evaluator" class="agent-chip px-2.5 py-1 rounded-md text-xs border border-gray-700 transition-colors" style="background: var(--bg-card); color: var(--text-secondary);">价格评估师</button>
+          <button data-agent="comparison" class="agent-chip px-2.5 py-1 rounded-md text-xs border border-gray-700 transition-colors" style="background: var(--bg-card); color: var(--text-secondary);">装备对比顾问</button>
+          <button data-agent="build" class="agent-chip px-2.5 py-1 rounded-md text-xs border border-gray-700 transition-colors" style="background: var(--bg-card); color: var(--text-secondary);">出装顾问</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
